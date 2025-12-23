@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Expense Tracker</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="nav-container">
+            <h1>Welcome, {{ current_user.username }}</h1>
+            <a href="{{ url_for('logout') }}" class="logout-btn">Logout</a>
+        </div>
+    </header>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="alerts">
+                    {% for category, message in messages %}
+                        <div class="alert {{ category }}">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <section class="summary">
+            <div class="card dark">
+                <p class="subtitle">Total in ({{ selected_month_display }})</p>
+                <h2 class="amount">${{ '{:,.2f}'.format(total) }}</h2>
+                <p class="filter-info">
+                    {% if selected_category_id and selected_category_id.isdigit() %}
+                        {% set cat = categories | selectattr("id", "equalto", selected_category_id | int) | first %}
+                        Filtered by: {{ cat.name if cat else 'Unknown Category' }}
+                    {% else %}
+                        Filtered by: All Categories
+                    {% endif %}
+                </p>
+            </div>
+
+            <div class="card white">
+                <h3>Filter Transactions</h3>
+                <form method="GET" action="{{ url_for('dashboard') }}" class="filter-form">
+                    <div>
+                        <label>Category</label>
+                        <select name="category">
+                            <option value="0">All</option>
+                            {% for cat in categories %}
+                                <option value="{{ cat.id }}" {% if selected_category_id and cat.id == selected_category_id | int %}selected{% endif %}>
+                                    {{ cat.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label>Month</label>
+                        <input type="month" name="month" value="{{ selected_month or '' }}">
+                    </div>
+                    <button type="submit" class="btn blue">Apply Filter</button>
+                </form>
+            </div>
+        </section>
+
+        <section class="grid">
+            <div class="card white">
+                <h3>Breakdown ({{ selected_month_display }})</h3>
+                {% if monthly_summary %}
+                    <ul class="summary-list">
+                        {% for row in monthly_summary %}
+                            {% set percentage = (row.total / monthly_total_spent * 100) if monthly_total_spent > 0 else 0 %}
+                            <li>
+                                <span>{{ row.name }}</span>
+                                <div class="bar">
+                                    <div class="fill" style="width: {{ '%.0f' % percentage }}%;"></div>
+                                </div>
+                                <strong>${{ '{:,.2f}'.format(row.total) }}</strong>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    <div class="total">
+                        <span>Total:</span><strong>${{ '{:,.2f}'.format(monthly_total_spent) }}</strong>
+                    </div>
+                {% else %}
+                    <p>No data available.</p>
+                {% endif %}
+            </div>
+
+            <div class="card white">
+                <h3>Add New Transaction</h3>
+                <form method="POST" action="{{ url_for('add_expense') }}" class="add-form">
+                    <input type="hidden" name="current_month_filter" value="{{ selected_month or '' }}">
+                    <div class="form-grid">
+                        <input name="title" placeholder="Title" required>
+                        <input type="number" step="0.01" name="amount" placeholder="Amount" required>
+                        <select name="category" required>
+                            {% for cat in categories %}
+                                <option value="{{ cat.id }}">{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="date" name="date" required value="{{ today_date }}">
+                    </div>
+                    <button type="submit" class="btn green">Add Transaction</button>
+                </form>
+            </div>
+
+            <div class="card white">
+                <h3>Transaction History</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Title</th>
+                            <th>Category</th>
+                            <th>Amount</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for exp in expenses %}
+                        <tr>
+                            <td>{{ exp.date.strftime('%Y-%m-%d') }}</td>
+                            <td>{{ exp.title }}</td>
+                            <td>{{ exp.category.name }}</td>
+                            <td class="{% if exp.category.name == 'Income' %}text-green{% else %}text-red{% endif %}">
+                                {% if exp.category.name == 'Income' %}+{% else %}-{% endif %}${{ '{:,.2f}'.format(exp.amount) }}
+                            </td>
+                            <td>
+                                <a href="{{ url_for('delete_expense', id=exp.id, month_filter=selected_month) }}" 
+                                   onclick="return confirm('Delete this transaction?');"
+                                   class="delete">Delete</a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="empty">No transactions found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
